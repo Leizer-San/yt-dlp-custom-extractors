@@ -269,10 +269,23 @@ class _AstroPropsParser(HTMLParser):
         if not isinstance(props, dict):
             return
         for key, value in props.items():
-            # Astro serializes component props as [type, value] pairs.
-            if isinstance(value, list) and len(value) == 2 and value[0] in (0, 1):
-                value = value[1]
-            self.props[key] = value
+            self.props[key] = _decode_astro_value(value)
+
+
+def _decode_astro_value(value):
+    if isinstance(value, dict):
+        return {key: _decode_astro_value(item) for key, item in value.items()}
+    if not isinstance(value, list):
+        return value
+
+    # Astro encodes values as [type, value], with type 0 for scalar/object
+    # values and type 1 for arrays. Decode recursively for nested sources.
+    if len(value) == 2 and value[0] in (0, 1):
+        payload = value[1]
+        if value[0] == 1 and isinstance(payload, list):
+            return [_decode_astro_value(item) for item in payload]
+        return _decode_astro_value(payload)
+    return [_decode_astro_value(item) for item in value]
 
 
 def _find_astro_props(webpage):
@@ -423,6 +436,9 @@ def _build_formats(player_config, json_ld, video_src, astro_props=None):
 
     add_format(json_ld.get("contentUrl"), "jsonld")
     add_format(video_src, "embedded")
+    for source in (astro_props or {}).get("sources") or []:
+        if isinstance(source, dict):
+            add_format(source.get("src"), source.get("name"))
     add_format((astro_props or {}).get("initialSource"))
 
     formats.sort(key=lambda item: (item.get("height") or 0, item.get("format_id") or ""), reverse=True)
