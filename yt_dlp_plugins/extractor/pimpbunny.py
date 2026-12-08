@@ -3,6 +3,7 @@ import json
 import re
 from datetime import datetime, timezone
 from html import unescape
+from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from yt_dlp.extractor.common import InfoExtractor
@@ -250,6 +251,36 @@ def _find_page_context(webpage):
     return _js_object_to_dict(js_text)
 
 
+class _AstroPropsParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.props = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "astro-island":
+            return
+        raw_props = dict(attrs).get("props")
+        if not raw_props:
+            return
+        try:
+            props = json.loads(raw_props)
+        except (TypeError, json.JSONDecodeError):
+            return
+        if not isinstance(props, dict):
+            return
+        for key, value in props.items():
+            # Astro serializes component props as [type, value] pairs.
+            if isinstance(value, list) and len(value) == 2 and value[0] in (0, 1):
+                value = value[1]
+            self.props[key] = value
+
+
+def _find_astro_props(webpage):
+    parser = _AstroPropsParser()
+    parser.feed(webpage)
+    return parser.props
+
+
 def _find_json_ld_videoobject(webpage):
     for match in _JSON_LD_RE.finditer(webpage):
         raw_value = match.group("value").strip()
@@ -361,7 +392,7 @@ def _guess_height(label, url):
     return None
 
 
-def _build_formats(player_config, json_ld, video_src):
+def _build_formats(player_config, json_ld, video_src, astro_props=None):
     formats = []
     seen_urls = set()
     rnd = _strip_or_none(player_config.get("rnd"))
@@ -392,6 +423,7 @@ def _build_formats(player_config, json_ld, video_src):
 
     add_format(json_ld.get("contentUrl"), "jsonld")
     add_format(video_src, "embedded")
+    add_format((astro_props or {}).get("initialSource"))
 
     formats.sort(key=lambda item: (item.get("height") or 0, item.get("format_id") or ""), reverse=True)
     return formats
@@ -419,6 +451,7 @@ def _extract_counts(json_ld):
 def parse_pimpbunny_html(webpage, url):
     player_config = _find_player_config(webpage)
     page_context = _find_page_context(webpage)
+    astro_props = _find_astro_props(webpage)
     json_ld = _find_json_ld_videoobject(webpage)
     canonical_url = _canonical_video_url(_search_canonical(webpage) or url) or _canonical_video_url(url) or url
     video_src_match = _VIDEO_SRC_RE.search(webpage)
@@ -427,6 +460,7 @@ def parse_pimpbunny_html(webpage, url):
     video_id = (
         _strip_or_none(player_config.get("video_id"))
         or _strip_or_none(page_context.get("videoId"))
+        or _strip_or_none(str(astro_props.get("videoId")) if astro_props.get("videoId") is not None else None)
         or _strip_or_none(re.search(r"/embed/(\d+)", canonical_url or "") and re.search(r"/embed/(\d+)", canonical_url or "").group(1))
     )
     if not video_id:
@@ -465,7 +499,7 @@ def parse_pimpbunny_html(webpage, url):
         or _search_meta(webpage, "og:description")
         or _search_meta(webpage, "twitter:description")
     )
-    formats = _build_formats(player_config, json_ld, video_src)
+    formats = _build_formats(player_config, json_ld, video_src, astro_props)
     if not formats:
         raise ValueError("Could not find downloadable formats in PimpBunny page")
 
