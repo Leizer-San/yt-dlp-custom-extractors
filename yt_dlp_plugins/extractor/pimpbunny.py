@@ -23,8 +23,8 @@ _CANONICAL_RE = re.compile(
     re.IGNORECASE,
 )
 _META_RE_TEMPLATE = (
-    r'<meta[^>]+(?:property|name)=["\']{name}["\'][^>]+content=["\'](?P<value>[^"\']+)'
-    r'|<meta[^>]+content=["\'](?P<value2>[^"\']+)["\'][^>]+(?:property|name)=["\']{name}["\']'
+    r'<meta[^>]+(?:property|name)=["\']{name}["\'][^>]+content=(?P<q>["\'])(?P<value>[^>]*?)(?P=q)'
+    r'|<meta[^>]+content=(?P<q2>["\'])(?P<value2>[^>]*?)(?P=q2)[^>]+(?:property|name)=["\']{name}["\']'
 )
 _JSON_LD_RE = re.compile(
     r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(?P<value>.*?)</script>',
