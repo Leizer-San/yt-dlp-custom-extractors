@@ -423,6 +423,7 @@ def _build_formats(player_config, json_ld, video_src, astro_props=None):
             "format_id": format_id,
             "height": height,
             "ext": "mp4",
+            "impersonate": True,
         })
 
     add_format(player_config.get("video_url"), player_config.get("video_url_text"))
@@ -549,7 +550,12 @@ class PimpBunnyIE(InfoExtractor):
         video_id = self._match_id(url)
         canonical_url = _canonical_video_url(url) or url
 
-        webpage = self._download_webpage(canonical_url, video_id)
+        webpage = self._download_webpage(
+            canonical_url,
+            video_id,
+            impersonate=True,
+            require_impersonation=True,
+        )
         info = parse_pimpbunny_html(webpage, canonical_url)
         source_url = canonical_url
         info["webpage_url"] = canonical_url
@@ -565,6 +571,8 @@ class PimpBunnyIE(InfoExtractor):
                     note="Downloading English metadata webpage",
                     errnote=False,
                     fatal=False,
+                    impersonate=True,
+                    require_impersonation=True,
                 )
             except Exception:
                 english_webpage = None
@@ -592,6 +600,8 @@ class PimpBunnyIE(InfoExtractor):
                         note="Downloading localized fallback webpage",
                         errnote=False,
                         fatal=False,
+                        impersonate=True,
+                        require_impersonation=True,
                     )
                 except Exception:
                     fallback_webpage = None
